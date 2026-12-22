@@ -11,6 +11,8 @@ import 'nest_page.dart';
 import 'notice_service.dart';
 import 'notices_settings.dart';
 import 'onboarding.dart';
+import 'pause_page.dart';
+import 'pause_service.dart';
 import 'sound_cues.dart';
 import 'ui_kit.dart';
 
@@ -58,6 +60,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       if (mounted) {
         setState(() => game = state);
         _checkEvents(state);
+        _applyPauseSync();
       }
     });
   }
@@ -75,7 +78,29 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted && game != null) {
       setState(() {});
+      _applyPauseSync();
     }
+  }
+
+  /// A pausa digital depende do calendário (dias de observação que
+  /// fecham, XP do dia): ao carregar, ao voltar ao app e ao abrir a
+  /// aba Pausa, os registros e o XP de hoje são sincronizados.
+  Future<void> _applyPauseSync() async {
+    final current = game;
+    if (current == null || !mounted) return;
+    final synced = PauseService.sync(current, DateTime.now());
+    if (!identical(synced, current)) await _apply(synced);
+  }
+
+  Future<void> updatePause(PauseSettings settings) async {
+    final current = game;
+    if (current == null) return;
+    final prefs = <String, Object?>{
+      ...current.preferences,
+      ...settings.toPrefs(),
+    };
+    final merged = current.copyWith(preferences: prefs);
+    await _apply(PauseService.sync(merged, DateTime.now()));
   }
 
   /// Nascimento e evolução têm prioridade sobre as abas: quando o estado
@@ -334,7 +359,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         onSaveTemplate: saveTemplate,
         onDeleteTemplate: deleteTemplate,
       ),
-      2 => const PausePage(),
+      2 => PausePage(game: current, onUpdatePause: updatePause),
       3 => JourneyPage(
         game: current,
         onReset: resetGame,
@@ -389,7 +414,10 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                 constraints: const BoxConstraints(maxWidth: 430),
                 child: NavigationBar(
                   selectedIndex: index,
-                  onDestinationSelected: (v) => setState(() => index = v),
+                  onDestinationSelected: (v) {
+                    setState(() => index = v);
+                    if (v == 2) _applyPauseSync();
+                  },
                   backgroundColor: C.card,
                   indicatorColor: C.lavender.withValues(alpha: .45),
                   destinations: const [
@@ -457,103 +485,13 @@ class Header extends StatelessWidget {
                 ),
               ),
               Text(
-                'Etapa 6 • Cuide do seu ninho, viva o seu dia.',
+                'Etapa 7 • Cuide do seu ninho, viva o seu dia.',
                 style: TextStyle(fontSize: 13, color: C.deep),
               ),
             ],
           ),
         ),
         Pill(icon: Icons.auto_awesome, label: '$brilhos Brilhos'),
-      ],
-    ),
-  );
-}
-
-class PausePage extends StatelessWidget {
-  const PausePage({super.key});
-  @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
-    children: const [
-      PageTitle(
-        title: 'Pausa digital',
-        subtitle: 'Simulação da versão web. No Android, o Dawnest mede só os aplicativos que você escolher.',
-      ),
-      SizedBox(height: 14),
-      InfoCard(
-        icon: Icons.visibility_outlined,
-        title: 'Três dias de observação',
-        text: 'Primeiro o Dawnest aprende sua média sem julgamento. Depois sugere uma meta gentil de redução.',
-      ),
-      SizedBox(height: 12),
-      SimulatedApp(
-        name: 'Instagram',
-        today: '1h 20min',
-        goal: '1h 05min',
-        progress: .72,
-      ),
-      SizedBox(height: 10),
-      SimulatedApp(
-        name: 'TikTok',
-        today: '45min',
-        goal: '40min',
-        progress: .58,
-      ),
-      SizedBox(height: 10),
-      SimulatedApp(
-        name: 'YouTube',
-        today: '30min',
-        goal: '30min',
-        progress: .42,
-      ),
-      SizedBox(height: 14),
-      InfoCard(
-        icon: Icons.lock_outline,
-        title: 'Privacidade',
-        text: 'Nada de ler mensagens ou vídeos. Só tempo total nos aplicativos escolhidos, processado no aparelho na fase Android.',
-      ),
-    ],
-  );
-}
-
-class SimulatedApp extends StatelessWidget {
-  const SimulatedApp({
-    super.key,
-    required this.name,
-    required this.today,
-    required this.goal,
-    required this.progress,
-  });
-  final String name;
-  final String today;
-  final String goal;
-  final double progress;
-  @override
-  Widget build(BuildContext context) => DawnCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                name,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: C.ink,
-                ),
-              ),
-            ),
-            const Pill(icon: Icons.science_outlined, label: 'Simulação'),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Hoje: $today   Meta: $goal',
-          style: const TextStyle(color: C.deep),
-        ),
-        const SizedBox(height: 10),
-        Progress(value: progress),
       ],
     ),
   );

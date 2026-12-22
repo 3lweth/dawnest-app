@@ -480,9 +480,20 @@ class GameState {
     return copyWith(creatureStage: next);
   }
 
-  int get xpToday => missions
-      .fold<int>(0, (sum, mission) => sum + mission.earnedXp)
-      .clamp(0, MissionRules.dailyXpLimit);
+  /// XP de hoje: missões mais o XP da pausa digital já creditado hoje
+  /// (etapa 7, guardado nas preferências pelo PauseService). Os dois
+  /// dividem o mesmo teto de [MissionRules.dailyXpLimit] por dia, e
+  /// qualquer XP no dia conta como dia de cuidado no rollover.
+  int get xpToday {
+    final missionsXp = missions.fold<int>(
+      0,
+      (sum, mission) => sum + mission.earnedXp,
+    );
+    final pauseXp = preferences['pauseXpDate'] == date
+        ? (preferences['pauseXp'] as num?)?.toInt() ?? 0
+        : 0;
+    return (missionsXp + pauseXp).clamp(0, MissionRules.dailyXpLimit);
+  }
   int get missionsDone =>
       missions.where((mission) => mission.isComplete).length;
   LevelProgress get levelProgress => LevelCurve.progressForTotalXp(totalXp);
